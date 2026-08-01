@@ -1,200 +1,38 @@
--- Настройки скрипта
-local Settings = {
-    AutoFarmCoins = false,
-    ESPEnabled = true,
-    FlySpeed = 20
-}
-
+-- Базовый пример автофарма для MM2
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local VirtualUser = game:GetService("VirtualUser")
+
 local LocalPlayer = Players.LocalPlayer
 
--- ==========================================
--- 1. ОПТИМИЗИРОВАННЫЙ ESP (ПОДСВЕТКА)
--- ==========================================
-
-local function applyESP(player, color)
-    local char = player.Character
-    if not char then return end
-
-    local highlight = char:FindFirstChild("MM2_ESP")
-    if highlight then
-        highlight.FillColor = color
-        highlight.OutlineColor = color
-        highlight.Enabled = Settings.ESPEnabled
-        return
-    end
-
-    if not Settings.ESPEnabled then return end
-
-    -- Создаем визуальный эффект подсветки
-    highlight = Instance.new("Highlight")
-    highlight.Name = "MM2_ESP"
-    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop -- Видно сквозь стены!
-    highlight.FillColor = color
-    highlight.OutlineColor = color
-    highlight.FillOpacity = 0.4
-    highlight.OutlineOpacity = 1
-    highlight.Parent = char
-end
-
-local function checkRole(player)
-    if player == LocalPlayer then return end 
-    local char = player.Character
-    if not char then return end
-
-    local roleColor = Color3.fromRGB(0, 255, 0) -- Невиновный (Зеленый)
-
-    local backpack = player:FindFirstChild("Backpack")
-    local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or char:FindFirstChild("Knife")
-    local hasGun = (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) 
-                or char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")
-
-    if hasKnife then
-        roleColor = Color3.fromRGB(255, 0, 0) -- Убийца (Красный)
-    elseif hasGun then
-        roleColor = Color3.fromRGB(0, 150, 255) -- Шериф (Синий)
-    end
-
-    applyESP(player, roleColor)
-end
-
--- Безопасный цикл вместо Heartbeat (работает каждые 0.5 сек без лагов)
-task.spawn(function()
-    while task.wait(0.5) do
-        for _, player in pairs(Players:GetPlayers()) do
-            pcall(function()
-                if Settings.ESPEnabled then
-                    checkRole(player)
-                else
-                    if player.Character and player.Character:FindFirstChild("MM2_ESP") then
-                        player.Character.MM2_ESP:Destroy()
-                    end
-                end
-            end)
-        end
-    end
+-- 1. Anti-AFK (Защита от вылета за AFK)
+LocalPlayer.Idled:Connect(function()
+    VirtualUser:Button2Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+    task.wait(1)
+    VirtualUser:Button2Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
 end)
 
--- ==========================================
--- 2. АВТОФАРМ МОНЕТ
--- ==========================================
+-- 2. Функция автосбора монет/конфет
+local function autoFarmCoins()
+    while task.wait(0.1) do
+        pcall(function()
+            local character = LocalPlayer.Character
+            if not character or not character:FindFirstChild("HumanoidRootPart") then return end
 
-local function getCoins()
-    local coins = {}
-    for _, obj in pairs(workspace:GetDescendants()) do
-        if (obj.Name == "Coin" or obj.Name == "CoinContainer" or obj.Name == "CoinServer") then
-            if obj:IsA("BasePart") then
-                table.insert(coins, obj)
-            elseif obj:IsA("Model") then
-                local part = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
-                if part then table.insert(coins, part) end
+            -- Поиск контейнера с монетами на карте
+            local coinContainer = workspace:FindFirstChild("Normal") or workspace:FindFirstChild("CoinContainer")
+            if coinContainer then
+                for _, coin in pairs(coinContainer:GetChildren()) do
+                    if coin:IsA("BasePart") and coin.Name == "Coin" then
+                        -- Телепортация к монете
+                        character.HumanoidRootPart.CFrame = coin.CFrame
+                        task.wait(0.2)
+                    end
+                end
             end
-        end
+        end)
     end
-    return coins
 end
 
-task.spawn(function()
-    while task.wait(0.2) do
-        if Settings.AutoFarmCoins then
-            pcall(function()
-                local coins = getCoins()
-                local char = LocalPlayer.Character
-                local hrp = char and char:FindFirstChild("HumanoidRootPart")
-
-                if hrp and #coins > 0 then
-                    for _, coin in pairs(coins) do
-                        if not Settings.AutoFarmCoins then break end
-                        if coin and coin.Parent then
-                            for _, part in pairs(char:GetChildren()) do
-                                if part:IsA("BasePart") then
-                                    part.CanCollide = false
-                                end
-                            end
-
-                            local distance = (hrp.Position - coin.Position).Magnitude
-                            local timeToFly = distance / Settings.FlySpeed
-
-                            local tweenInfo = TweenInfo.new(timeToFly, Enum.EasingStyle.Linear)
-                            local tween = TweenService:Create(hrp, tweenInfo, {CFrame = coin.CFrame})
-                            
-                            tween:Play()
-                            
-                            local startTime = tick()
-                            while tween.PlaybackState == Enum.PlaybackState.Playing do
-                                task.wait(0.05)
-                                if not Settings.AutoFarmCoins or not coin.Parent or (tick() - startTime > timeToFly + 1) then
-                                    tween:Cancel()
-                                    break
-                                end
-                            end
-                            task.wait(0.05)
-                        end
-                    end
-                end
-            end)
-        end
-    end
-end)
-
--- ==========================================
--- 3. ПЕРЕТАСКИВАЕМЫЙ ИНТЕРФЕЙС (UI)
--- ==========================================
-
-local CoreGui = game:GetService("CoreGui")
-if CoreGui:FindFirstChild("SakuraHubUI") then
-    CoreGui.SakuraHubUI:Destroy()
-end
-
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "SakuraHubUI"
-ScreenGui.Parent = CoreGui
-
-local Frame = Instance.new("Frame")
-Frame.Size = UDim2.new(0, 200, 0, 105)
-Frame.Position = UDim2.new(0.05, 0, 0.1, 0)
-Frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-Frame.BorderSizePixel = 0
-Frame.Active = true
-Frame.Draggable = true
-Frame.Parent = ScreenGui
-
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, 0, 0, 25)
-Title.Text = " SakuraHub MM2"
-Title.TextColor3 = Color3.fromRGB(255, 255, 255)
-Title.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
-Title.TextSize = 13
-Title.Font = Enum.Font.SourceSansBold
-Title.Parent = Frame
-
-local EspButton = Instance.new("TextButton")
-EspButton.Size = UDim2.new(1, -10, 0, 32)
-EspButton.Position = UDim2.new(0, 5, 0, 32)
-EspButton.Text = "Подсветка (ESP): Вкл"
-EspButton.TextColor3 = Color3.fromRGB(0, 255, 120)
-EspButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-EspButton.TextSize = 13
-EspButton.Parent = Frame
-
-EspButton.MouseButton1Click:Connect(function()
-    Settings.ESPEnabled = not Settings.ESPEnabled
-    EspButton.Text = Settings.ESPEnabled and "Подсветка (ESP): Вкл" or "Подсветка (ESP): Выкл"
-    EspButton.TextColor3 = Settings.ESPEnabled and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(255, 255, 255)
-end)
-
-local FarmButton = Instance.new("TextButton")
-FarmButton.Size = UDim2.new(1, -10, 0, 32)
-FarmButton.Position = UDim2.new(0, 5, 0, 68)
-FarmButton.Text = "Автофарм монет: Выкл"
-FarmButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-FarmButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-FarmButton.TextSize = 13
-FarmButton.Parent = Frame
-
-FarmButton.MouseButton1Click:Connect(function()
-    Settings.AutoFarmCoins = not Settings.AutoFarmCoins
-    FarmButton.Text = Settings.AutoFarmCoins and "Автофарм монет: Вкл" or "Автофарм монет: Выкл"
-    FarmButton.TextColor3 = Settings.AutoFarmCoins and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(255, 255, 255)
-end)
+-- Запуск автофарма в отдельном потоке
+task.spawn(autoFarmCoins)
