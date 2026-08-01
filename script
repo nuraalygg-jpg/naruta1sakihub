@@ -1,0 +1,93 @@
+-- 1. Подключаем системные службы Roblox
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+
+-- 2. Функция для создания подсветки (ESP) вокруг персонажа
+local function applyESP(player, color)
+    local char = player.Character
+    if not char then return end
+
+    -- Проверяем, нет ли уже подсветки, чтобы не создавать дубликаты
+    local oldHighlight = char:FindFirstChild("MM2_ESP")
+    if oldHighlight then
+        oldHighlight.FillColor = color
+        oldHighlight.OutlineColor = color
+        return
+    end
+
+    -- Создаем визуальный эффект подсветки
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "MM2_ESP"
+    highlight.Parent = char
+    highlight.FillColor = color
+    highlight.OutlineColor = color
+    highlight.FillOpacity = 0.5 -- Прозрачность заливки внутри игрока
+    highlight.OutlineOpacity = 1 -- Яркость контура
+end
+
+-- 3. Функция, которая проверяет инвентарь игрока и определяет его роль
+local function checkRole(player)
+    -- Пропускаем самого себя
+    if player == LocalPlayer then return end 
+    if not player.Character then return end
+
+    -- По умолчанию игрок — Невиновный (Зеленый цвет)
+    local roleColor = Color3.fromRGB(0, 255, 0) 
+
+    -- Проверяем рюкзак (Backpack) и руки (Character) на наличие оружия
+    local hasKnife = player.Backpack:FindFirstChild("Knife") or player.Character:FindFirstChild("Knife")
+    local hasGun = player.Backpack:FindFirstChild("Gun") or player.Backpack:FindFirstChild("Revolver") or player.Character:FindFirstChild("Gun") or player.Character:FindFirstChild("Revolver")
+
+    if hasKnife then
+        roleColor = Color3.fromRGB(255, 0, 0) -- Убийца (Красный)
+    elseif hasGun then
+        roleColor = Color3.fromRGB(0, 0, 255) -- Шериф (Синий)
+    end
+
+    -- Накладываем подсветку нужного цвета
+    applyESP(player, roleColor)
+end
+
+-- 4. Главный бесконечный цикл, который обновляет информацию каждый кадр игры
+RunService.Heartbeat:Connect(function()
+    for _, player in pairs(Players:GetPlayers()) do
+        pcall(function() -- Используем pcall, чтобы скрипт не ломался при ошибках
+            checkRole(player)
+        end)
+    end-- Создаем основу для UI на экране игрока
+local CoreGui = game:GetService("CoreGui")
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Parent = CoreGui
+
+-- Создаем красивую кнопку
+local Frame = Instance.new("Frame")
+local Button = Instance.new("TextButton")
+
+Frame.Size = UDim2.new(0, 200, 0, 50)
+Frame.Position = UDim2.new(0, 20, 0, 20) -- Позиция в левом верхнем углу
+Frame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+Frame.Parent = ScreenGui
+
+Button.Size = UDim2.new(1, 0, 1, 0)
+Button.Text = "Включить ESP (ВЫКЛ)"
+Button.TextColor3 = Color3.fromRGB(255, 255, 255)
+Button.BackgroundTransparency = 1
+Button.TextSize = 18
+Button.Parent = Frame
+
+-- Логика переключения кнопки
+local espActive = false
+Button.MouseButton1Click:Connect(function()
+    espActive = not espActive
+    if espActive then
+        Button.Text = "Включить ESP (ВКЛ)"
+        Button.TextColor3 = Color3.fromRGB(0, 255, 0)
+        -- Здесь запускается логика ESP из Этапа 2
+    else
+        Button.Text = "Включить ESP (ВЫКЛ)"
+        Button.TextColor3 = Color3.fromRGB(255, 255, 255)
+        -- Код для удаления подсветки (скрипт отключается)
+    end
+end)
+end)
