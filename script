@@ -2,7 +2,7 @@
 local Settings = {
     ESPEnabled = false,
     AutoFarmCoins = false,
-    FlySpeed = 20
+    FlySpeed = 22
 }
 
 local Players = game:GetService("Players")
@@ -10,75 +10,88 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 -- ==========================================
--- 1. ЛОГИКА ESP (ПОДСВЕТКА СКВОЗЬ СТЕНЫ)
+-- 1. ПОЛНОСТЬЮ ИСПРАВЛЕННЫЙ ESP
 -- ==========================================
+
+local function removeESP(char)
+    if char and char:FindFirstChild("SakuraESP") then
+        char.SakuraESP:Destroy()
+    end
+end
 
 local function applyESP(player)
     if player == LocalPlayer then return end
+    local char = player.Character
+    if not char then return end
 
-    local function updateHighlight()
-        local char = player.Character
-        if not char then return end
-
-        local highlight = char:FindFirstChild("SakuraESP")
-        if not highlight then
-            highlight = Instance.new("Highlight")
-            highlight.Name = "SakuraESP"
-            highlight.FillOpacity = 0.5
-            highlight.OutlineOpacity = 1
-            highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            highlight.Adornee = char
-            highlight.Parent = char
-        end
-
-        local backpack = player:FindFirstChild("Backpack")
-        local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or (char and char:FindFirstChild("Knife"))
-        local hasGun = (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) 
-                    or (char and (char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")))
-
-        if hasKnife then
-            highlight.FillColor = Color3.fromRGB(255, 0, 0)
-            highlight.OutlineColor = Color3.fromRGB(255, 0, 0)
-        elseif hasGun then
-            highlight.FillColor = Color3.fromRGB(0, 170, 255)
-            highlight.OutlineColor = Color3.fromRGB(0, 170, 255)
-        else
-            highlight.FillColor = Color3.fromRGB(0, 255, 0)
-            highlight.OutlineColor = Color3.fromRGB(0, 255, 0)
-        end
-
-        highlight.Enabled = Settings.ESPEnabled
+    if not Settings.ESPEnabled then
+        removeESP(char)
+        return
     end
 
-    pcall(updateHighlight)
+    local highlight = char:FindFirstChild("SakuraESP")
+    if not highlight then
+        highlight = Instance.new("Highlight")
+        highlight.Name = "SakuraESP"
+        highlight.FillOpacity = 0.5
+        highlight.OutlineOpacity = 0.8
+        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        highlight.Adornee = char
+        highlight.Parent = char
+    end
+
+    -- Определение роли (Убийца / Шериф / Невиновный)
+    local backpack = player:FindFirstChild("Backpack")
+    local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or char:FindFirstChild("Knife")
+    local hasGun = (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) 
+                or char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")
+
+    if hasKnife then
+        highlight.FillColor = Color3.fromRGB(255, 30, 30) -- Убийца (Красный)
+        highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    elseif hasGun then
+        highlight.FillColor = Color3.fromRGB(0, 150, 255) -- Шериф (Синий)
+        highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    else
+        highlight.FillColor = Color3.fromRGB(0, 255, 120) -- Невиновный (Зелёный)
+        highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    end
 end
 
+-- Цикл постоянной проверки ESP
 task.spawn(function()
-    while task.wait(0.5) do
+    while task.wait(0.4) do
         for _, player in pairs(Players:GetPlayers()) do
             if player ~= LocalPlayer then
-                applyESP(player)
+                pcall(function()
+                    applyESP(player)
+                end)
             end
         end
     end
 end)
 
 -- ==========================================
--- 2. ЛОГИКА АВТОФАРМА (ПЛАВНЫЙ ПОЛЁТ)
+-- 2. УНИВЕРСАЛЬНЫЙ РАБОЧИЙ АВТОФАРМ МОНЕТ
 -- ==========================================
 
 local function getCoins()
     local coins = {}
     for _, obj in pairs(workspace:GetDescendants()) do
-        if (obj.Name == "Coin" or obj.Name == "CoinContainer") and obj:IsA("BasePart") then
-            table.insert(coins, obj)
+        if (obj.Name == "Coin" or obj.Name == "CoinContainer" or obj.Name == "CoinServer") then
+            if obj:IsA("BasePart") then
+                table.insert(coins, obj)
+            elseif obj:IsA("Model") then
+                local part = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
+                if part then table.insert(coins, part) end
+            end
         end
     end
     return coins
 end
 
 task.spawn(function()
-    while task.wait(0.3) do
+    while task.wait(0.2) do
         if Settings.AutoFarmCoins then
             pcall(function()
                 local coins = getCoins()
@@ -88,7 +101,14 @@ task.spawn(function()
                 if hrp and #coins > 0 then
                     for _, coin in pairs(coins) do
                         if not Settings.AutoFarmCoins then break end
-                        if coin and coin.Parent and coin:IsA("BasePart") then
+                        if coin and coin.Parent then
+                            -- Отключаем коллизию, чтобы персонаж летел сквозь стены
+                            for _, part in pairs(char:GetChildren()) do
+                                if part:IsA("BasePart") then
+                                    part.CanCollide = false
+                                end
+                            end
+
                             local distance = (hrp.Position - coin.Position).Magnitude
                             local timeToFly = distance / Settings.FlySpeed
 
@@ -97,14 +117,15 @@ task.spawn(function()
                             
                             tween:Play()
                             
+                            local startTime = tick()
                             while tween.PlaybackState == Enum.PlaybackState.Playing do
                                 task.wait(0.05)
-                                if not Settings.AutoFarmCoins or not coin.Parent then
+                                if not Settings.AutoFarmCoins or not coin.Parent or (tick() - startTime > timeToFly + 1) then
                                     tween:Cancel()
                                     break
                                 end
                             end
-                            task.wait(0.1)
+                            task.wait(0.05)
                         end
                     end
                 end
@@ -114,7 +135,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- 3. ИНТЕРФЕЙС С ВОЗМОЖНОСТЬЮ ПЕРЕМЕЩЕНИЯ (UI)
+-- 3. УДОБНЫЙ ПЕРЕТАСКИВАЕМЫЙ ИНТЕРФЕЙС (UI)
 -- ==========================================
 
 local CoreGui = game:GetService("CoreGui")
@@ -127,48 +148,58 @@ ScreenGui.Name = "SakuraHubUI"
 ScreenGui.Parent = CoreGui
 
 local Frame = Instance.new("Frame")
-Frame.Size = UDim2.new(0, 200, 0, 100)
+Frame.Size = UDim2.new(0, 200, 0, 105)
 Frame.Position = UDim2.new(0.05, 0, 0.1, 0)
-Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+Frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
 Frame.BorderSizePixel = 0
 Frame.Active = true
-Frame.Draggable = true -- Теперь окно можно перетаскивать пальцем / мышкой!
+Frame.Draggable = true -- Сохранили удобное перетаскивание!
 Frame.Parent = ScreenGui
 
+-- Шапка
 local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, 0, 0, 25)
 Title.Text = " SakuraHub MM2"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
-Title.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-Title.TextSize = 14
+Title.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+Title.TextSize = 13
+Title.Font = Enum.Font.SourceSansBold
 Title.Parent = Frame
 
+-- Кнопка ESP
 local EspButton = Instance.new("TextButton")
-EspButton.Size = UDim2.new(1, -10, 0, 30)
+EspButton.Size = UDim2.new(1, -10, 0, 32)
 EspButton.Position = UDim2.new(0, 5, 0, 32)
-EspButton.Text = "ESP: Выкл"
+EspButton.Text = "Подсветка (ESP): Выкл"
 EspButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-EspButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+EspButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
 EspButton.TextSize = 13
 EspButton.Parent = Frame
 
 EspButton.MouseButton1Click:Connect(function()
     Settings.ESPEnabled = not Settings.ESPEnabled
-    EspButton.Text = Settings.ESPEnabled and "ESP: Вкл" or "ESP: Выкл"
-    EspButton.TextColor3 = Settings.ESPEnabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 255)
+    EspButton.Text = Settings.ESPEnabled and "Подсветка (ESP): Вкл" or "Подсветка (ESP): Выкл"
+    EspButton.TextColor3 = Settings.ESPEnabled and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(255, 255, 255)
+    
+    if not Settings.ESPEnabled then
+        for _, p in pairs(Players:GetPlayers()) do
+            if p.Character then removeESP(p.Character) end
+        end
+    end
 end)
 
+-- Кнопка Автофарма
 local FarmButton = Instance.new("TextButton")
-FarmButton.Size = UDim2.new(1, -10, 0, 30)
-FarmButton.Position = UDim2.new(0, 5, 0, 65)
-FarmButton.Text = "Автофарм: Выкл"
+FarmButton.Size = UDim2.new(1, -10, 0, 32)
+FarmButton.Position = UDim2.new(0, 5, 0, 68)
+FarmButton.Text = "Автофарм монет: Выкл"
 FarmButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-FarmButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+FarmButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
 FarmButton.TextSize = 13
 FarmButton.Parent = Frame
 
 FarmButton.MouseButton1Click:Connect(function()
     Settings.AutoFarmCoins = not Settings.AutoFarmCoins
-    FarmButton.Text = Settings.AutoFarmCoins and "Автофарм: Вкл" or "Автофарм: Выкл"
-    FarmButton.TextColor3 = Settings.AutoFarmCoins and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 255)
+    FarmButton.Text = Settings.AutoFarmCoins and "Автофарм монет: Вкл" or "Автофарм монет: Выкл"
+    FarmButton.TextColor3 = Settings.AutoFarmCoins and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(255, 255, 255)
 end)
