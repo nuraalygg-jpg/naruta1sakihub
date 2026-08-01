@@ -1,17 +1,4 @@
--- Загрузка интерфейса Rayfield
-local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
-
-local Window = Rayfield:CreateWindow({
-   Name = "SakuraHub | MM2",
-   LoadingTitle = "Загрузка SakuraHub...",
-   LoadingSubtitle = "by nuraalygg",
-   ConfigurationSaving = {
-      Enabled = false
-   },
-   KeySystem = false
-})
-
--- Переменные настроек
+-- Настройки
 local Settings = {
     ESPEnabled = false,
     AutoFarmCoins = false,
@@ -45,9 +32,9 @@ local function applyESP(player)
         end
 
         local backpack = player:FindFirstChild("Backpack")
-        local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or char:FindFirstChild("Knife")
+        local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or (char and char:FindFirstChild("Knife"))
         local hasGun = (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) 
-                    or char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")
+                    or (char and (char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")))
 
         if hasKnife then
             highlight.FillColor = Color3.fromRGB(255, 0, 0)
@@ -67,7 +54,7 @@ local function applyESP(player)
 end
 
 task.spawn(function()
-    while task.wait(1) do
+    while task.wait(0.5) do
         for _, player in pairs(Players:GetPlayers()) do
             if player ~= LocalPlayer then
                 applyESP(player)
@@ -127,42 +114,61 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- 3. ВКЛАДКИ И КНОПКИ В МЕНЮ
+-- 3. ИНТЕРФЕЙС С ВОЗМОЖНОСТЬЮ ПЕРЕМЕЩЕНИЯ (UI)
 -- ==========================================
 
-local MainTab = Window:CreateTab("Главная", 4483362458)
+local CoreGui = game:GetService("CoreGui")
+if CoreGui:FindFirstChild("SakuraHubUI") then
+    CoreGui.SakuraHubUI:Destroy()
+end
 
-local EspToggle = MainTab:CreateToggle({
-   Name = "Подсветка игроков (ESP)",
-   CurrentValue = false,
-   Flag = "EspToggle",
-   Callback = function(Value)
-      Settings.ESPEnabled = Value
-      for _, player in pairs(Players:GetPlayers()) do
-          if player.Character and player.Character:FindFirstChild("SakuraESP") then
-              player.Character.SakuraESP.Enabled = Value
-          end
-      end
-   end,
-})
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SakuraHubUI"
+ScreenGui.Parent = CoreGui
 
-local FarmToggle = MainTab:CreateToggle({
-   Name = "Автофарм монет",
-   CurrentValue = false,
-   Flag = "FarmToggle",
-   Callback = function(Value)
-      Settings.AutoFarmCoins = Value
-   end,
-})
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 200, 0, 100)
+Frame.Position = UDim2.new(0.05, 0, 0.1, 0)
+Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.Draggable = true -- Теперь окно можно перетаскивать пальцем / мышкой!
+Frame.Parent = ScreenGui
 
-MainTab:CreateSlider({
-   Name = "Скорость полёта автофарма",
-   Range = {10, 50},
-   Increment = 1,
-   Suffix = "studs/s",
-   CurrentValue = 20,
-   Flag = "FlySpeedSlider",
-   Callback = function(Value)
-      Settings.FlySpeed = Value
-   end,
-})
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 25)
+Title.Text = " SakuraHub MM2"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+Title.TextSize = 14
+Title.Parent = Frame
+
+local EspButton = Instance.new("TextButton")
+EspButton.Size = UDim2.new(1, -10, 0, 30)
+EspButton.Position = UDim2.new(0, 5, 0, 32)
+EspButton.Text = "ESP: Выкл"
+EspButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+EspButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+EspButton.TextSize = 13
+EspButton.Parent = Frame
+
+EspButton.MouseButton1Click:Connect(function()
+    Settings.ESPEnabled = not Settings.ESPEnabled
+    EspButton.Text = Settings.ESPEnabled and "ESP: Вкл" or "ESP: Выкл"
+    EspButton.TextColor3 = Settings.ESPEnabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 255)
+end)
+
+local FarmButton = Instance.new("TextButton")
+FarmButton.Size = UDim2.new(1, -10, 0, 30)
+FarmButton.Position = UDim2.new(0, 5, 0, 65)
+FarmButton.Text = "Автофарм: Выкл"
+FarmButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+FarmButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+FarmButton.TextSize = 13
+FarmButton.Parent = Frame
+
+FarmButton.MouseButton1Click:Connect(function()
+    Settings.AutoFarmCoins = not Settings.AutoFarmCoins
+    FarmButton.Text = Settings.AutoFarmCoins and "Автофарм: Вкл" or "Автофарм: Выкл"
+    FarmButton.TextColor3 = Settings.AutoFarmCoins and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 255)
+end)
