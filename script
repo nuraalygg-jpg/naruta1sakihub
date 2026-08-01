@@ -1,3 +1,35 @@
+-- Настройки скрипта
+local Settings = {
+    AutoFarmCoins = false,
+    ESPEnabled = true
+}
+
+-- Пример функции Автофарма Монет
+task.spawn(function()
+    while task.wait(0.1) do
+        if Settings.AutoFarmCoins then
+            pcall(function()
+                -- Замените "Coins" на название папки или объектов монет в вашей игре
+                local coinsFolder = workspace:FindFirstChild("Coins") or workspace:FindFirstChild("CoinsFolder")
+                
+                if coinsFolder then
+                    for _, coin in pairs(coinsFolder:GetChildren()) do
+                        if Settings.AutoFarmCoins and coin:IsA("BasePart") then
+                            -- Телепортация персонажа к монете
+                            local character = game.Players.LocalPlayer.Character
+                            if character and character:FindFirstChild("HumanoidRootPart") then
+                                character.HumanoidRootPart.CFrame = coin.CFrame
+                                task.wait(0.1) -- Небольшая задержка, чтобы игра успела засчитать сбор
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+    end
+end)
+
+-- Сюда вставьте ваш существующий код ESP...
 -- 1. Подключаем системные службы Roblox
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
