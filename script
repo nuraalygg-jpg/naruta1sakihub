@@ -1,8 +1,8 @@
--- Настройки скрипта
+-- Настройки
 local Settings = {
     AutoFarmCoins = false,
     ESPEnabled = true,
-    FlySpeed = 25 -- Безопасная скорость полёта к монетам (чем меньше, тем безопаснее)
+    FlySpeed = 25 -- Безопасная скорость полёта к монетам
 }
 
 local Players = game:GetService("Players")
@@ -10,7 +10,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 -- ==========================================
--- 1. ПОДНОСТЬЮ ИСПРАВЛЕННЫЙ ESP
+-- 1. РАБОЧИЙ ESP (ПОДСВЕТКА СКВОЗЬ СТЕНЫ)
 -- ==========================================
 
 local function applyESP(player)
@@ -26,11 +26,12 @@ local function applyESP(player)
             highlight.Name = "MM2_ESP"
             highlight.FillOpacity = 0.5
             highlight.OutlineOpacity = 1
-            highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop -- Сквозь стены
+            highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            highlight.Adornee = char
             highlight.Parent = char
         end
 
-        -- Определение роли
+        -- Проверка оружия
         local backpack = player:FindFirstChild("Backpack")
         local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or char:FindFirstChild("Knife")
         local hasGun = (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) 
@@ -50,39 +51,22 @@ local function applyESP(player)
         highlight.Enabled = Settings.ESPEnabled
     end
 
-    updateHighlight()
-    
-    -- Обновляем при смене инвентаря/оружия
-    if player:FindFirstChild("Backpack") then
-        player.Backpack.ChildAdded:Connect(updateHighlight)
-        player.Backpack.ChildRemoved:Connect(updateHighlight)
-    end
+    pcall(updateHighlight)
 end
 
--- Инициализация ESP для всех игроков
-local function initESP()
-    for _, player in pairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer then
-            applyESP(player)
-            player.CharacterAdded:Connect(function()
-                task.wait(0.5)
+-- Постоянное обновление ESP каждые 0.5 сек для гарантии работы
+task.spawn(function()
+    while task.wait(0.5) do
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
                 applyESP(player)
-            end)
+            end
         end
     end
-
-    Players.PlayerAdded:Connect(function(player)
-        player.CharacterAdded:Connect(function()
-            task.wait(0.5)
-            applyESP(player)
-        end)
-    end)
-end
-
-task.spawn(initESP)
+end)
 
 -- ==========================================
--- 2. ПЛАВНЫЙ АВТОФАРМ МОНЕТ (БЕЗ ТЕЛЕПОРТА)
+-- 2. АВТОФАРМ МОНЕТ (БЕЗ КИКА АНТИЧИТА)
 -- ==========================================
 
 local function getCoins()
@@ -107,18 +91,14 @@ task.spawn(function()
                     for _, coin in pairs(coins) do
                         if not Settings.AutoFarmCoins then break end
                         if coin and coin.Parent and coin:IsA("BasePart") then
-                            -- Расчет расстояния и времени полёта
                             local distance = (hrp.Position - coin.Position).Magnitude
                             local timeToFly = distance / Settings.FlySpeed
 
-                            -- Плавный полёт сквозь стены (Tween)
                             local tweenInfo = TweenInfo.new(timeToFly, Enum.EasingStyle.Linear)
                             local tween = TweenService:Create(hrp, tweenInfo, {CFrame = coin.CFrame})
                             
                             tween:Play()
                             
-                            -- Ждём пока персонаж долетит или отключится автофарм
-                            local startTime = tick()
                             while tween.PlaybackState == Enum.PlaybackState.Playing do
                                 task.wait(0.05)
                                 if not Settings.AutoFarmCoins or not coin.Parent then
@@ -140,6 +120,10 @@ end)
 -- ==========================================
 
 local CoreGui = game:GetService("CoreGui")
+if CoreGui:FindFirstChild("SakuraHubUI") then
+    CoreGui.SakuraHubUI:Destroy()
+end
+
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SakuraHubUI"
 ScreenGui.Parent = CoreGui
@@ -164,12 +148,6 @@ EspButton.MouseButton1Click:Connect(function()
     Settings.ESPEnabled = not Settings.ESPEnabled
     EspButton.Text = Settings.ESPEnabled and "ESP: Вкл" or "ESP: Выкл"
     EspButton.TextColor3 = Settings.ESPEnabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 255)
-    
-    for _, p in pairs(Players:GetPlayers()) do
-        if p.Character and p.Character:FindFirstChild("MM2_ESP") then
-            p.Character.MM2_ESP.Enabled = Settings.ESPEnabled
-        end
-    end
 end)
 
 local FarmButton = Instance.new("TextButton")
