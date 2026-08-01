@@ -2,7 +2,7 @@
 local Settings = {
     ESPEnabled = false,
     AutoFarmCoins = false,
-    FlySpeed = 22
+    FlySpeed = 20
 }
 
 local Players = game:GetService("Players")
@@ -10,7 +10,7 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 -- ==========================================
--- 1. ПОЛНОСТЬЮ ИСПРАВЛЕННЫЙ ESP
+-- 1. ПОЛНОСТЬЮ ИСПРАВЛЕННЫЙ И СТАБИЛЬНЫЙ ESP
 -- ==========================================
 
 local function removeESP(char)
@@ -34,33 +34,35 @@ local function applyESP(player)
         highlight = Instance.new("Highlight")
         highlight.Name = "SakuraESP"
         highlight.FillOpacity = 0.5
-        highlight.OutlineOpacity = 0.8
-        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+        highlight.OutlineOpacity = 1
+        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop -- Видно сквозь стены
         highlight.Adornee = char
         highlight.Parent = char
     end
 
-    -- Определение роли (Убийца / Шериф / Невиновный)
+    -- Проверяем наличие ножа или пистолета в инвентаре / руках
     local backpack = player:FindFirstChild("Backpack")
     local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or char:FindFirstChild("Knife")
     local hasGun = (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) 
                 or char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")
 
     if hasKnife then
-        highlight.FillColor = Color3.fromRGB(255, 30, 30) -- Убийца (Красный)
+        highlight.FillColor = Color3.fromRGB(255, 0, 0) -- Убийца (Красный)
         highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
     elseif hasGun then
         highlight.FillColor = Color3.fromRGB(0, 150, 255) -- Шериф (Синий)
         highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
     else
-        highlight.FillColor = Color3.fromRGB(0, 255, 120) -- Невиновный (Зелёный)
+        highlight.FillColor = Color3.fromRGB(0, 255, 0) -- Невиновный (Зеленый)
         highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
     end
+    
+    highlight.Enabled = true
 end
 
--- Цикл постоянной проверки ESP
+-- Постоянное обновление ESP каждые 0.3 сек для отслеживания выдачи ролей
 task.spawn(function()
-    while task.wait(0.4) do
+    while task.wait(0.3) do
         for _, player in pairs(Players:GetPlayers()) do
             if player ~= LocalPlayer then
                 pcall(function()
@@ -72,7 +74,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- 2. УНИВЕРСАЛЬНЫЙ РАБОЧИЙ АВТОФАРМ МОНЕТ
+-- 2. АВТОФАРМ МОНЕТ (ПЛАВНЫЙ ПОЛЁТ)
 -- ==========================================
 
 local function getCoins()
@@ -102,7 +104,7 @@ task.spawn(function()
                     for _, coin in pairs(coins) do
                         if not Settings.AutoFarmCoins then break end
                         if coin and coin.Parent then
-                            -- Отключаем коллизию, чтобы персонаж летел сквозь стены
+                            -- Отключаем коллизию персонажа на время полёта
                             for _, part in pairs(char:GetChildren()) do
                                 if part:IsA("BasePart") then
                                     part.CanCollide = false
@@ -135,7 +137,7 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- 3. УДОБНЫЙ ПЕРЕТАСКИВАЕМЫЙ ИНТЕРФЕЙС (UI)
+-- 3. ПЕРЕТАСКИВАЕМЫЙ ИНТЕРФЕЙС (UI)
 -- ==========================================
 
 local CoreGui = game:GetService("CoreGui")
@@ -153,10 +155,9 @@ Frame.Position = UDim2.new(0.05, 0, 0.1, 0)
 Frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
 Frame.BorderSizePixel = 0
 Frame.Active = true
-Frame.Draggable = true -- Сохранили удобное перетаскивание!
+Frame.Draggable = true
 Frame.Parent = ScreenGui
 
--- Шапка
 local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, 0, 0, 25)
 Title.Text = " SakuraHub MM2"
@@ -166,7 +167,6 @@ Title.TextSize = 13
 Title.Font = Enum.Font.SourceSansBold
 Title.Parent = Frame
 
--- Кнопка ESP
 local EspButton = Instance.new("TextButton")
 EspButton.Size = UDim2.new(1, -10, 0, 32)
 EspButton.Position = UDim2.new(0, 5, 0, 32)
@@ -188,7 +188,6 @@ EspButton.MouseButton1Click:Connect(function()
     end
 end)
 
--- Кнопка Автофарма
 local FarmButton = Instance.new("TextButton")
 FarmButton.Size = UDim2.new(1, -10, 0, 32)
 FarmButton.Position = UDim2.new(0, 5, 0, 68)
