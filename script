@@ -1,43 +1,50 @@
--- 1. Подключаем системные службы Roblox
+-- Настройки скрипта
+local Settings = {
+    AutoFarmCoins = false,
+    ESPEnabled = true
+}
+
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 
--- 2. Функция для создания подсветки (ESP) вокруг персонажа
+-- ==========================================
+-- 1. ОПТИМИЗИРОВАННЫЙ ESP (ПОДСВЕТКА)
+-- ==========================================
+
 local function applyESP(player, color)
     local char = player.Character
     if not char then return end
 
-    -- Проверяем, нет ли уже подсветки, чтобы не создавать дубликаты
-    local oldHighlight = char:FindFirstChild("MM2_ESP")
-    if oldHighlight then
-        oldHighlight.FillColor = color
-        oldHighlight.OutlineColor = color
-        return
+    local highlight = char:FindFirstChild("MM2_ESP")
+    if not highlight then
+        highlight = Instance.new("Highlight")
+        highlight.Name = "MM2_ESP"
+        highlight.FillOpacity = 0.5
+        highlight.OutlineOpacity = 1
+        highlight.Parent = char
     end
-
-    -- Создаем визуальный эффект подсветки
-    local highlight = Instance.new("Highlight")
-    highlight.Name = "MM2_ESP"
-    highlight.Parent = char
+    
     highlight.FillColor = color
     highlight.OutlineColor = color
-    highlight.FillOpacity = 0.5 -- Прозрачность заливки внутри игрока
-    highlight.OutlineOpacity = 1 -- Яркость контура
 end
 
--- 3. Функция, которая проверяет инвентарь игрока и определяет его роль
+local function removeESP(player)
+    if player.Character and player.Character:FindFirstChild("MM2_ESP") then
+        player.Character.MM2_ESP:Destroy()
+    end
+end
+
 local function checkRole(player)
-    -- Пропускаем самого себя
-    if player == LocalPlayer then return end 
-    if not player.Character then return end
+    if player == LocalPlayer or not player.Character then return end
 
-    -- По умолчанию игрок — Невиновный (Зеленый цвет)
-    local roleColor = Color3.fromRGB(0, 255, 0) 
+    local roleColor = Color3.fromRGB(0, 255, 0) -- Невиновный (Зеленый)
+    
+    local backpack = player:FindFirstChild("Backpack")
+    local char = player.Character
 
-    -- Проверяем рюкзак (Backpack) и руки (Character) на наличие оружия
-    local hasKnife = player.Backpack:FindFirstChild("Knife") or player.Character:FindFirstChild("Knife")
-    local hasGun = player.Backpack:FindFirstChild("Gun") or player.Backpack:FindFirstChild("Revolver") or player.Character:FindFirstChild("Gun") or player.Character:FindFirstChild("Revolver")
+    local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or (char and char:FindFirstChild("Knife"))
+    local hasGun = (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) 
+                or (char and (char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")))
 
     if hasKnife then
         roleColor = Color3.fromRGB(255, 0, 0) -- Убийца (Красный)
@@ -45,49 +52,104 @@ local function checkRole(player)
         roleColor = Color3.fromRGB(0, 0, 255) -- Шериф (Синий)
     end
 
-    -- Накладываем подсветку нужного цвета
     applyESP(player, roleColor)
 end
 
--- 4. Главный бесконечный цикл, который обновляет информацию каждый кадр игры
-RunService.Heartbeat:Connect(function()
-    for _, player in pairs(Players:GetPlayers()) do
-        pcall(function() -- Используем pcall, чтобы скрипт не ломался при ошибках
-            checkRole(player)
-        end)
-    end-- Создаем основу для UI на экране игрока
-local CoreGui = game:GetService("CoreGui")
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Parent = CoreGui
-
--- Создаем красивую кнопку
-local Frame = Instance.new("Frame")
-local Button = Instance.new("TextButton")
-
-Frame.Size = UDim2.new(0, 200, 0, 50)
-Frame.Position = UDim2.new(0, 20, 0, 20) -- Позиция в левом верхнем углу
-Frame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-Frame.Parent = ScreenGui
-
-Button.Size = UDim2.new(1, 0, 1, 0)
-Button.Text = "Включить ESP (ВЫКЛ)"
-Button.TextColor3 = Color3.fromRGB(255, 255, 255)
-Button.BackgroundTransparency = 1
-Button.TextSize = 18
-Button.Parent = Frame
-
--- Логика переключения кнопки
-local espActive = false
-Button.MouseButton1Click:Connect(function()
-    espActive = not espActive
-    if espActive then
-        Button.Text = "Включить ESP (ВКЛ)"
-        Button.TextColor3 = Color3.fromRGB(0, 255, 0)
-        -- Здесь запускается логика ESP из Этапа 2
-    else
-        Button.Text = "Включить ESP (ВЫКЛ)"
-        Button.TextColor3 = Color3.fromRGB(255, 255, 255)
-        -- Код для удаления подсветки (скрипт отключается)
+-- Цикл проверки ESP с задержкой в 1 секунду (избавляет от лагов)
+task.spawn(function()
+    while task.wait(1) do
+        if Settings.ESPEnabled then
+            for _, player in pairs(Players:GetPlayers()) do
+                pcall(function()
+                    checkRole(player)
+                end)
+            end
+        else
+            for _, player in pairs(Players:GetPlayers()) do
+                removeESP(player)
+            end
+        end
     end
 end)
+
+-- ==========================================
+-- 2. АВТОФАРМ МОНЕТ
+-- ==========================================
+
+task.spawn(function()
+    while task.wait(0.2) do
+        if Settings.AutoFarmCoins then
+            pcall(function()
+                local coinsFolder = workspace:FindFirstChild("Coins") or workspace:FindFirstChild("CoinsFolder")
+                if coinsFolder then
+                    for _, coin in pairs(coinsFolder:GetChildren()) do
+                        if Settings.AutoFarmCoins and coin:IsA("BasePart") then
+                            local char = LocalPlayer.Character
+                            if char and char:FindFirstChild("HumanoidRootPart") then
+                                char.HumanoidRootPart.CFrame = coin.CFrame
+                                task.wait(0.1)
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+    end
+end)
+
+-- ==========================================
+-- 3. ИНТЕРФЕЙС (UI)
+-- ==========================================
+
+local CoreGui = game:GetService("CoreGui")
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SakuraHubUI"
+ScreenGui.Parent = CoreGui
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 200, 0, 90)
+Frame.Position = UDim2.new(0, 20, 0, 20)
+Frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Frame.Parent = ScreenGui
+
+-- Кнопка ESP
+local EspButton = Instance.new("TextButton")
+EspButton.Size = UDim2.new(1, 0, 0.5, 0)
+EspButton.Position = UDim2.new(0, 0, 0, 0)
+EspButton.Text = "ESP: Вкл"
+EspButton.TextColor3 = Color3.fromRGB(0, 255, 0)
+EspButton.BackgroundTransparency = 0.5
+EspButton.TextSize = 16
+EspButton.Parent = Frame
+
+EspButton.MouseButton1Click:Connect(function()
+    Settings.ESPEnabled = not Settings.ESPEnabled
+    if Settings.ESPEnabled then
+        EspButton.Text = "ESP: Вкл"
+        EspButton.TextColor3 = Color3.fromRGB(0, 255, 0)
+    else
+        EspButton.Text = "ESP: Выкл"
+        EspButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    end
+end)
+
+-- Кнопка Автофарма
+local FarmButton = Instance.new("TextButton")
+FarmButton.Size = UDim2.new(1, 0, 0.5, 0)
+FarmButton.Position = UDim2.new(0, 0, 0.5, 0)
+FarmButton.Text = "Автофарм: Выкл"
+FarmButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+FarmButton.BackgroundTransparency = 0.5
+FarmButton.TextSize = 16
+FarmButton.Parent = Frame
+
+FarmButton.MouseButton1Click:Connect(function()
+    Settings.AutoFarmCoins = not Settings.AutoFarmCoins
+    if Settings.AutoFarmCoins then
+        FarmButton.Text = "Автофарм: Вкл"
+        FarmButton.TextColor3 = Color3.fromRGB(0, 255, 0)
+    else
+        FarmButton.Text = "Автофарм: Выкл"
+        FarmButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    end
 end)
