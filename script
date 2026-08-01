@@ -8,7 +8,7 @@ local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 
 -- ==========================================
--- 1. ОПТИМИЗИРОВАННЫЙ ESP (ПОДСВЕТКА)
+-- 1. УЛУЧШЕННЫЙ И ОПТИМИЗИРОВАННЫЙ ESP
 -- ==========================================
 
 local function applyESP(player, color)
@@ -21,6 +21,8 @@ local function applyESP(player, color)
         highlight.Name = "MM2_ESP"
         highlight.FillOpacity = 0.5
         highlight.OutlineOpacity = 1
+        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop -- Показывает сквозь стены!
+        highlight.Adornee = char
         highlight.Parent = char
     end
     
@@ -49,15 +51,15 @@ local function checkRole(player)
     if hasKnife then
         roleColor = Color3.fromRGB(255, 0, 0) -- Убийца (Красный)
     elseif hasGun then
-        roleColor = Color3.fromRGB(0, 0, 255) -- Шериф (Синий)
+        roleColor = Color3.fromRGB(0, 255, 255) -- Шериф (Голубой)
     end
 
     applyESP(player, roleColor)
 end
 
--- Цикл проверки ESP с задержкой в 1 секунду (избавляет от лагов)
+-- Цикл проверки ESP каждые 0.5 сек
 task.spawn(function()
-    while task.wait(1) do
+    while task.wait(0.5) do
         if Settings.ESPEnabled then
             for _, player in pairs(Players:GetPlayers()) do
                 pcall(function()
@@ -73,22 +75,41 @@ task.spawn(function()
 end)
 
 -- ==========================================
--- 2. АВТОФАРМ МОНЕТ
+-- 2. УНИВЕРСАЛЬНЫЙ АВТОФАРМ МОНЕТ
 -- ==========================================
+
+local function getCoins()
+    local coins = {}
+    -- Ищем все монеты на карте
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj.Name == "Coin" or obj.Name == "CoinContainer" or obj.Name == "CoinServer" then
+            if obj:IsA("BasePart") then
+                table.insert(coins, obj)
+            elseif obj:IsA("Model") and obj.PrimaryPart then
+                table.insert(coins, obj.PrimaryPart)
+            elseif obj:IsA("Model") and obj:FindFirstChildWhichIsA("BasePart") then
+                table.insert(coins, obj:FindFirstChildWhichIsA("BasePart"))
+            end
+        end
+    end
+    return coins
+end
 
 task.spawn(function()
     while task.wait(0.2) do
         if Settings.AutoFarmCoins then
             pcall(function()
-                local coinsFolder = workspace:FindFirstChild("Coins") or workspace:FindFirstChild("CoinsFolder")
-                if coinsFolder then
-                    for _, coin in pairs(coinsFolder:GetChildren()) do
-                        if Settings.AutoFarmCoins and coin:IsA("BasePart") then
-                            local char = LocalPlayer.Character
-                            if char and char:FindFirstChild("HumanoidRootPart") then
-                                char.HumanoidRootPart.CFrame = coin.CFrame
-                                task.wait(0.1)
-                            end
+                local coins = getCoins()
+                local char = LocalPlayer.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+                if hrp and #coins > 0 then
+                    for _, coin in pairs(coins) do
+                        if not Settings.AutoFarmCoins then break end
+                        if coin and coin.Parent then
+                            -- Телепорт к монете
+                            hrp.CFrame = coin.CFrame
+                            task.wait(0.1)
                         end
                     end
                 end
@@ -107,19 +128,19 @@ ScreenGui.Name = "SakuraHubUI"
 ScreenGui.Parent = CoreGui
 
 local Frame = Instance.new("Frame")
-Frame.Size = UDim2.new(0, 200, 0, 90)
+Frame.Size = UDim2.new(0, 180, 0, 90)
 Frame.Position = UDim2.new(0, 20, 0, 20)
-Frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+Frame.BorderSizePixel = 0
 Frame.Parent = ScreenGui
 
--- Кнопка ESP
 local EspButton = Instance.new("TextButton")
-EspButton.Size = UDim2.new(1, 0, 0.5, 0)
-EspButton.Position = UDim2.new(0, 0, 0, 0)
+EspButton.Size = UDim2.new(1, -10, 0, 35)
+EspButton.Position = UDim2.new(0, 5, 0, 5)
 EspButton.Text = "ESP: Вкл"
 EspButton.TextColor3 = Color3.fromRGB(0, 255, 0)
-EspButton.BackgroundTransparency = 0.5
-EspButton.TextSize = 16
+EspButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+EspButton.TextSize = 14
 EspButton.Parent = Frame
 
 EspButton.MouseButton1Click:Connect(function()
@@ -133,14 +154,13 @@ EspButton.MouseButton1Click:Connect(function()
     end
 end)
 
--- Кнопка Автофарма
 local FarmButton = Instance.new("TextButton")
-FarmButton.Size = UDim2.new(1, 0, 0.5, 0)
-FarmButton.Position = UDim2.new(0, 0, 0.5, 0)
+FarmButton.Size = UDim2.new(1, -10, 0, 35)
+FarmButton.Position = UDim2.new(0, 5, 0, 45)
 FarmButton.Text = "Автофарм: Выкл"
 FarmButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-FarmButton.BackgroundTransparency = 0.5
-FarmButton.TextSize = 16
+FarmButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+FarmButton.TextSize = 14
 FarmButton.Parent = Frame
 
 FarmButton.MouseButton1Click:Connect(function()
