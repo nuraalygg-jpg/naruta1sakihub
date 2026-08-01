@@ -1,7 +1,7 @@
--- Настройки
+-- Настройки скрипта
 local Settings = {
-    ESPEnabled = false,
     AutoFarmCoins = false,
+    ESPEnabled = true,
     FlySpeed = 20
 }
 
@@ -10,27 +10,40 @@ local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 -- ==========================================
--- 1. НАДЁЖНЫЙ ESP ЧЕРЕЗ BILLBOARD & BOX (100% РАБОТАЕТ)
+-- 1. ОПТИМИЗИРОВАННЫЙ ESP (ПОДСВЕТКА)
 -- ==========================================
 
-local function removeESP(char)
-    if not char then return end
-    if char:FindFirstChild("SakuraBox") then char.SakuraBox:Destroy() end
-    if char:FindFirstChild("SakuraTag") then char.SakuraTag:Destroy() end
-end
-
-local function applyESP(player)
-    if player == LocalPlayer then return end
+local function applyESP(player, color)
     local char = player.Character
-    if not char or not char:FindFirstChild("HumanoidRootPart") or not char:FindFirstChild("Head") then return end
+    if not char then return end
 
-    removeESP(char)
+    local highlight = char:FindFirstChild("MM2_ESP")
+    if highlight then
+        highlight.FillColor = color
+        highlight.OutlineColor = color
+        highlight.Enabled = Settings.ESPEnabled
+        return
+    end
 
     if not Settings.ESPEnabled then return end
 
-    -- Определение роли и цвета
-    local roleText = "Невиновный"
-    local roleColor = Color3.fromRGB(0, 255, 0)
+    -- Создаем визуальный эффект подсветки
+    highlight = Instance.new("Highlight")
+    highlight.Name = "MM2_ESP"
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop -- Видно сквозь стены!
+    highlight.FillColor = color
+    highlight.OutlineColor = color
+    highlight.FillOpacity = 0.4
+    highlight.OutlineOpacity = 1
+    highlight.Parent = char
+end
+
+local function checkRole(player)
+    if player == LocalPlayer then return end 
+    local char = player.Character
+    if not char then return end
+
+    local roleColor = Color3.fromRGB(0, 255, 0) -- Невиновный (Зеленый)
 
     local backpack = player:FindFirstChild("Backpack")
     local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or char:FindFirstChild("Knife")
@@ -38,54 +51,27 @@ local function applyESP(player)
                 or char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")
 
     if hasKnife then
-        roleText = "УБИЙЦА"
-        roleColor = Color3.fromRGB(255, 0, 0)
+        roleColor = Color3.fromRGB(255, 0, 0) -- Убийца (Красный)
     elseif hasGun then
-        roleText = "ШЕРИФ"
-        roleColor = Color3.fromRGB(0, 150, 255)
+        roleColor = Color3.fromRGB(0, 150, 255) -- Шериф (Синий)
     end
 
-    -- 1. 3D Коробка вокруг игрока (видно сквозь стены)
-    local box = Instance.new("BoxHandleAdornment")
-    box.Name = "SakuraBox"
-    box.Size = Vector3.new(4, 6, 4)
-    box.Color3 = roleColor
-    box.Transparency = 0.5
-    box.AlwaysOnTop = true
-    box.ZIndex = 10
-    box.Adornee = char
-    box.Parent = char
-
-    -- 2. Текст над головой игрока (Имя + Роль)
-    local billboard = Instance.new("BillboardGui")
-    billboard.Name = "SakuraTag"
-    billboard.Adornee = char.Head
-    billboard.Size = UDim2.new(0, 150, 0, 40)
-    billboard.StudsOffset = Vector3.new(0, 3, 0)
-    billboard.AlwaysOnTop = true
-
-    local textLabel = Instance.new("TextLabel")
-    textLabel.Size = UDim2.new(1, 0, 1, 0)
-    textLabel.BackgroundTransparency = 1
-    textLabel.Text = player.Name .. "\n[" .. roleText .. "]"
-    textLabel.TextColor3 = roleColor
-    textLabel.TextStrokeTransparency = 0
-    textLabel.TextSize = 13
-    textLabel.Font = Enum.Font.SourceSansBold
-    textLabel.Parent = billboard
-
-    billboard.Parent = char
+    applyESP(player, roleColor)
 end
 
--- Постоянное обновление ESP
+-- Безопасный цикл вместо Heartbeat (работает каждые 0.5 сек без лагов)
 task.spawn(function()
-    while task.wait(0.4) do
+    while task.wait(0.5) do
         for _, player in pairs(Players:GetPlayers()) do
-            if player ~= LocalPlayer then
-                pcall(function()
-                    applyESP(player)
-                end)
-            end
+            pcall(function()
+                if Settings.ESPEnabled then
+                    checkRole(player)
+                else
+                    if player.Character and player.Character:FindFirstChild("MM2_ESP") then
+                        player.Character.MM2_ESP:Destroy()
+                    end
+                end
+            end)
         end
     end
 end)
@@ -186,8 +172,8 @@ Title.Parent = Frame
 local EspButton = Instance.new("TextButton")
 EspButton.Size = UDim2.new(1, -10, 0, 32)
 EspButton.Position = UDim2.new(0, 5, 0, 32)
-EspButton.Text = "Подсветка (ESP): Выкл"
-EspButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+EspButton.Text = "Подсветка (ESP): Вкл"
+EspButton.TextColor3 = Color3.fromRGB(0, 255, 120)
 EspButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
 EspButton.TextSize = 13
 EspButton.Parent = Frame
@@ -196,12 +182,6 @@ EspButton.MouseButton1Click:Connect(function()
     Settings.ESPEnabled = not Settings.ESPEnabled
     EspButton.Text = Settings.ESPEnabled and "Подсветка (ESP): Вкл" or "Подсветка (ESP): Выкл"
     EspButton.TextColor3 = Settings.ESPEnabled and Color3.fromRGB(0, 255, 120) or Color3.fromRGB(255, 255, 255)
-    
-    if not Settings.ESPEnabled then
-        for _, p in pairs(Players:GetPlayers()) do
-            if p.Character then removeESP(p.Character) end
-        end
-    end
 end)
 
 local FarmButton = Instance.new("TextButton")
