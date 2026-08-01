@@ -1,102 +1,102 @@
 -- Настройки скрипта
 local Settings = {
     AutoFarmCoins = false,
-    ESPEnabled = true
+    ESPEnabled = true,
+    FlySpeed = 25 -- Безопасная скорость полёта к монетам (чем меньше, тем безопаснее)
 }
 
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 local LocalPlayer = Players.LocalPlayer
 
 -- ==========================================
--- 1. УЛУЧШЕННЫЙ И ОПТИМИЗИРОВАННЫЙ ESP
+-- 1. ПОДНОСТЬЮ ИСПРАВЛЕННЫЙ ESP
 -- ==========================================
 
-local function applyESP(player, color)
-    local char = player.Character
-    if not char then return end
+local function applyESP(player)
+    if player == LocalPlayer then return end
 
-    local highlight = char:FindFirstChild("MM2_ESP")
-    if not highlight then
-        highlight = Instance.new("Highlight")
-        highlight.Name = "MM2_ESP"
-        highlight.FillOpacity = 0.5
-        highlight.OutlineOpacity = 1
-        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop -- Показывает сквозь стены!
-        highlight.Adornee = char
-        highlight.Parent = char
-    end
-    
-    highlight.FillColor = color
-    highlight.OutlineColor = color
-end
+    local function updateHighlight()
+        local char = player.Character
+        if not char then return end
 
-local function removeESP(player)
-    if player.Character and player.Character:FindFirstChild("MM2_ESP") then
-        player.Character.MM2_ESP:Destroy()
-    end
-end
+        local highlight = char:FindFirstChild("MM2_ESP")
+        if not highlight then
+            highlight = Instance.new("Highlight")
+            highlight.Name = "MM2_ESP"
+            highlight.FillOpacity = 0.5
+            highlight.OutlineOpacity = 1
+            highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop -- Сквозь стены
+            highlight.Parent = char
+        end
 
-local function checkRole(player)
-    if player == LocalPlayer or not player.Character then return end
+        -- Определение роли
+        local backpack = player:FindFirstChild("Backpack")
+        local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or char:FindFirstChild("Knife")
+        local hasGun = (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) 
+                    or char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")
 
-    local roleColor = Color3.fromRGB(0, 255, 0) -- Невиновный (Зеленый)
-    
-    local backpack = player:FindFirstChild("Backpack")
-    local char = player.Character
-
-    local hasKnife = (backpack and backpack:FindFirstChild("Knife")) or (char and char:FindFirstChild("Knife"))
-    local hasGun = (backpack and (backpack:FindFirstChild("Gun") or backpack:FindFirstChild("Revolver"))) 
-                or (char and (char:FindFirstChild("Gun") or char:FindFirstChild("Revolver")))
-
-    if hasKnife then
-        roleColor = Color3.fromRGB(255, 0, 0) -- Убийца (Красный)
-    elseif hasGun then
-        roleColor = Color3.fromRGB(0, 255, 255) -- Шериф (Голубой)
-    end
-
-    applyESP(player, roleColor)
-end
-
--- Цикл проверки ESP каждые 0.5 сек
-task.spawn(function()
-    while task.wait(0.5) do
-        if Settings.ESPEnabled then
-            for _, player in pairs(Players:GetPlayers()) do
-                pcall(function()
-                    checkRole(player)
-                end)
-            end
+        if hasKnife then
+            highlight.FillColor = Color3.fromRGB(255, 0, 0) -- Убийца (Красный)
+            highlight.OutlineColor = Color3.fromRGB(255, 0, 0)
+        elseif hasGun then
+            highlight.FillColor = Color3.fromRGB(0, 150, 255) -- Шериф (Синий)
+            highlight.OutlineColor = Color3.fromRGB(0, 150, 255)
         else
-            for _, player in pairs(Players:GetPlayers()) do
-                removeESP(player)
-            end
+            highlight.FillColor = Color3.fromRGB(0, 255, 0) -- Невиновный (Зеленый)
+            highlight.OutlineColor = Color3.fromRGB(0, 255, 0)
+        end
+
+        highlight.Enabled = Settings.ESPEnabled
+    end
+
+    updateHighlight()
+    
+    -- Обновляем при смене инвентаря/оружия
+    if player:FindFirstChild("Backpack") then
+        player.Backpack.ChildAdded:Connect(updateHighlight)
+        player.Backpack.ChildRemoved:Connect(updateHighlight)
+    end
+end
+
+-- Инициализация ESP для всех игроков
+local function initESP()
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            applyESP(player)
+            player.CharacterAdded:Connect(function()
+                task.wait(0.5)
+                applyESP(player)
+            end)
         end
     end
-end)
+
+    Players.PlayerAdded:Connect(function(player)
+        player.CharacterAdded:Connect(function()
+            task.wait(0.5)
+            applyESP(player)
+        end)
+    end)
+end
+
+task.spawn(initESP)
 
 -- ==========================================
--- 2. УНИВЕРСАЛЬНЫЙ АВТОФАРМ МОНЕТ
+-- 2. ПЛАВНЫЙ АВТОФАРМ МОНЕТ (БЕЗ ТЕЛЕПОРТА)
 -- ==========================================
 
 local function getCoins()
     local coins = {}
-    -- Ищем все монеты на карте
     for _, obj in pairs(workspace:GetDescendants()) do
-        if obj.Name == "Coin" or obj.Name == "CoinContainer" or obj.Name == "CoinServer" then
-            if obj:IsA("BasePart") then
-                table.insert(coins, obj)
-            elseif obj:IsA("Model") and obj.PrimaryPart then
-                table.insert(coins, obj.PrimaryPart)
-            elseif obj:IsA("Model") and obj:FindFirstChildWhichIsA("BasePart") then
-                table.insert(coins, obj:FindFirstChildWhichIsA("BasePart"))
-            end
+        if (obj.Name == "Coin" or obj.Name == "CoinContainer") and obj:IsA("BasePart") then
+            table.insert(coins, obj)
         end
     end
     return coins
 end
 
 task.spawn(function()
-    while task.wait(0.2) do
+    while task.wait(0.3) do
         if Settings.AutoFarmCoins then
             pcall(function()
                 local coins = getCoins()
@@ -106,9 +106,26 @@ task.spawn(function()
                 if hrp and #coins > 0 then
                     for _, coin in pairs(coins) do
                         if not Settings.AutoFarmCoins then break end
-                        if coin and coin.Parent then
-                            -- Телепорт к монете
-                            hrp.CFrame = coin.CFrame
+                        if coin and coin.Parent and coin:IsA("BasePart") then
+                            -- Расчет расстояния и времени полёта
+                            local distance = (hrp.Position - coin.Position).Magnitude
+                            local timeToFly = distance / Settings.FlySpeed
+
+                            -- Плавный полёт сквозь стены (Tween)
+                            local tweenInfo = TweenInfo.new(timeToFly, Enum.EasingStyle.Linear)
+                            local tween = TweenService:Create(hrp, tweenInfo, {CFrame = coin.CFrame})
+                            
+                            tween:Play()
+                            
+                            -- Ждём пока персонаж долетит или отключится автофарм
+                            local startTime = tick()
+                            while tween.PlaybackState == Enum.PlaybackState.Playing do
+                                task.wait(0.05)
+                                if not Settings.AutoFarmCoins or not coin.Parent then
+                                    tween:Cancel()
+                                    break
+                                end
+                            end
                             task.wait(0.1)
                         end
                     end
@@ -145,12 +162,13 @@ EspButton.Parent = Frame
 
 EspButton.MouseButton1Click:Connect(function()
     Settings.ESPEnabled = not Settings.ESPEnabled
-    if Settings.ESPEnabled then
-        EspButton.Text = "ESP: Вкл"
-        EspButton.TextColor3 = Color3.fromRGB(0, 255, 0)
-    else
-        EspButton.Text = "ESP: Выкл"
-        EspButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    EspButton.Text = Settings.ESPEnabled and "ESP: Вкл" or "ESP: Выкл"
+    EspButton.TextColor3 = Settings.ESPEnabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 255)
+    
+    for _, p in pairs(Players:GetPlayers()) do
+        if p.Character and p.Character:FindFirstChild("MM2_ESP") then
+            p.Character.MM2_ESP.Enabled = Settings.ESPEnabled
+        end
     end
 end)
 
@@ -165,11 +183,6 @@ FarmButton.Parent = Frame
 
 FarmButton.MouseButton1Click:Connect(function()
     Settings.AutoFarmCoins = not Settings.AutoFarmCoins
-    if Settings.AutoFarmCoins then
-        FarmButton.Text = "Автофарм: Вкл"
-        FarmButton.TextColor3 = Color3.fromRGB(0, 255, 0)
-    else
-        FarmButton.Text = "Автофарм: Выкл"
-        FarmButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-    end
+    FarmButton.Text = Settings.AutoFarmCoins and "Автофарм: Вкл" or "Автофарм: Выкл"
+    FarmButton.TextColor3 = Settings.AutoFarmCoins and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 255)
 end)
